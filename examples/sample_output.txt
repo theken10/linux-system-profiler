@@ -1,0 +1,10 @@
+Linux System Profiler
+CPU usage: 12.4%
+Memory: 5.2 GiB / 15.5 GiB (33.5%)
+Swap: 0 B / 2.0 GiB (0.0%)
+Load average: 0.42 0.38 0.31
+Uptime: 2 days, 04:12:31
+Disk (/): 48.1 GiB / 120.0 GiB (40.1%)
+Network RX: 1.2 GiB | TX: 384.0 MiB
+
+Sample values are illustrative, not measurements from your machine.
