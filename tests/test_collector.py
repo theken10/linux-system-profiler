@@ -36,7 +36,7 @@ class CollectorTests(unittest.TestCase):
             sys = root / "sys"
             proc.mkdir()
             (proc / "cpuinfo").write_text(
-                "Processor : AArch64 Processor rev 4\\nCPU implementer : 0x41\\nCPU part : 0xd0b\\n",
+                "Processor : AArch64 Processor rev 4\nCPU implementer : 0x41\nCPU part : 0xd0b\n",
                 encoding="utf-8",
             )
             cpu_root = sys / "devices/system/cpu"
