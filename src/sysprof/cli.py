@@ -44,10 +44,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             hardware = snapshot.get("hardware", {})
             architecture = hardware.get("cpu_architecture", "unknown")
             model = hardware.get("cpu_model") or hardware.get("device_model") or "model unavailable"
-            print(f"Platform {architecture} | {model}")
             if args.json_stdout:
                 print(json.dumps(snapshot, indent=2, sort_keys=True))
             else:
+                print(f"Platform {architecture} | {model}")
                 cpu = "warming up" if snapshot["cpu_percent"] is None else f"{snapshot['cpu_percent']:.1f}%"
                 print(f"CPU {cpu} | RAM {snapshot['memory_percent']:.1f}% | Disk {snapshot['disk_percent']:.1f}%")
                 for process in snapshot["processes"]:
