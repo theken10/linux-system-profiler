@@ -10,6 +10,9 @@ A lightweight Linux command-line tool that samples system resource metrics from 
 - Load averages and uptime
 - Disk usage via `shutil.disk_usage`
 - Aggregate network receive/transmit counters from `/proc/net/dev`
+- CPU architecture and model detection (including ARM/AArch64 metadata where exposed)
+- Per-core CPU frequency, min/max frequency, and governor from Linux cpufreq sysfs
+- Thermal-zone temperatures from Linux thermal sysfs where supported
 - Configurable CPU, RAM, and disk alert thresholds
 - One-shot or continuous CLI monitoring
 - CSV time-series export and JSON snapshot output
@@ -25,7 +28,8 @@ A lightweight Linux command-line tool that samples system resource metrics from 
 ```bash
 git clone https://github.com/theken10/linux-system-profiler.git
 cd linux-system-profiler
-python -m sysprof --count 1
+python -m pip install -e .
+sysprof --count 1
 ```
 
 To run from the repository without installing the package:
@@ -61,7 +65,7 @@ src/sysprof/       # collectors, alert rules, exporters, CLI
 
 ## Limitations
 
-This tool is Linux-specific and depends on procfs. Network counters are aggregate interface counters, not per-process traffic. CPU utilization is calculated between samples, so the first sample has no meaningful interval-based CPU percentage. Process details may change or disappear while sampling because the process table is live.
+This tool is Linux-specific and depends on procfs. ARM telemetry is best-effort: cpufreq and thermal-zone paths depend on kernel drivers and permissions, so unavailable readings are returned as empty lists or null values. On ARM boards, the profiler reports architecture/model metadata when the kernel exposes it. Network counters are aggregate interface counters, not per-process traffic. CPU utilization is calculated between samples, so the first sample has no meaningful interval-based CPU percentage. Process details may change or disappear while sampling because the process table is live.
 
 ## License
 

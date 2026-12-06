@@ -1,8 +1,10 @@
-"""Linux procfs and filesystem metric collection."""
+"""Linux procfs, filesystem, and best-effort hardware telemetry collection."""
 
 from __future__ import annotations
 
 import os
+import platform
+import re
 import shutil
 import time
 from pathlib import Path
@@ -10,13 +12,25 @@ from typing import Any
 
 
 class ProcfsCollector:
-    def __init__(self, proc_root: str | Path = "/proc", disk_path: str = "/") -> None:
+    def __init__(
+        self,
+        proc_root: str | Path = "/proc",
+        disk_path: str = "/",
+        sys_root: str | Path = "/sys",
+    ) -> None:
         self.proc_root = Path(proc_root)
         self.disk_path = disk_path
+        self.sys_root = Path(sys_root)
         self._previous_cpu: tuple[int, int] | None = None
 
     def _read_text(self, path: Path) -> str:
         return path.read_text(encoding="utf-8", errors="replace")
+
+    def _read_optional(self, path: Path) -> str | None:
+        try:
+            return self._read_text(path).strip()
+        except (OSError, UnicodeError):
+            return None
 
     def cpu_percent(self) -> float | None:
         """Calculate CPU busy percentage since the previous read."""
@@ -97,6 +111,108 @@ class ProcfsCollector:
                 tx_total += int(values[8])
         return {"network_rx_bytes": rx_total, "network_tx_bytes": tx_total}
 
+    @staticmethod
+    def _frequency_mhz(value: str | None) -> float | None:
+        """Linux cpufreq exposes frequency values in kHz."""
+        if value is None:
+            return None
+        try:
+            return round(int(value) / 1000.0, 2)
+        except ValueError:
+            return None
+
+    def hardware(self) -> dict[str, Any]:
+        """Collect best-effort CPU identity, cpufreq and thermal data from Linux."""
+        cpuinfo_text = self._read_optional(self.proc_root / "cpuinfo") or ""
+        cpuinfo: dict[str, str] = {}
+        for line in cpuinfo_text.splitlines():
+            if ":" in line:
+                key, value = line.split(":", 1)
+                cpuinfo.setdefault(key.strip().lower(), value.strip())
+
+        machine = platform.machine().lower() or "unknown"
+        model = next(
+            (cpuinfo[key] for key in ("model name", "hardware", "model", "processor") if cpuinfo.get(key)),
+            None,
+        )
+
+        device_model = None
+        for candidate in (
+            self.proc_root / "device-tree" / "model",
+            self.sys_root / "firmware" / "devicetree" / "base" / "model",
+        ):
+            raw = self._read_optional(candidate)
+            if raw:
+                device_model = raw.replace("\x00", "").strip()
+                break
+
+        cpu_root = self.sys_root / "devices" / "system" / "cpu"
+        cpu_frequency: list[dict[str, Any]] = []
+        for cpu_dir in sorted(cpu_root.glob("cpu[0-9]*")):
+            match = re.fullmatch(r"cpu(\d+)", cpu_dir.name)
+            if not match:
+                continue
+            policy = cpu_dir / "cpufreq"
+            if not policy.is_dir():
+                continue
+            current = self._frequency_mhz(
+                self._read_optional(policy / "scaling_cur_freq")
+                or self._read_optional(policy / "cpuinfo_cur_freq")
+            )
+            maximum = self._frequency_mhz(
+                self._read_optional(policy / "scaling_max_freq")
+                or self._read_optional(policy / "cpuinfo_max_freq")
+            )
+            minimum = self._frequency_mhz(
+                self._read_optional(policy / "scaling_min_freq")
+                or self._read_optional(policy / "cpuinfo_min_freq")
+            )
+            governor = self._read_optional(policy / "scaling_governor")
+            cpu_frequency.append({
+                "cpu": int(match.group(1)),
+                "current_mhz": current,
+                "min_mhz": minimum,
+                "max_mhz": maximum,
+                "governor": governor,
+            })
+
+        thermal_zones: list[dict[str, Any]] = []
+        for zone in sorted((self.sys_root / "class" / "thermal").glob("thermal_zone*")):
+            raw_temp = self._read_optional(zone / "temp")
+            if raw_temp is None:
+                continue
+            try:
+                raw_value = float(raw_temp)
+            except ValueError:
+                continue
+            # Most Linux thermal-zone drivers expose millidegrees Celsius.
+            temp_c = raw_value / 1000.0 if abs(raw_value) >= 1000 else raw_value
+            thermal_zones.append({
+                "zone": zone.name,
+                "type": self._read_optional(zone / "type"),
+                "temperature_c": round(temp_c, 2),
+            })
+
+        temperatures = [zone["temperature_c"] for zone in thermal_zones]
+        online_cpus = self._read_optional(cpu_root / "online")
+
+        return {
+            "cpu_architecture": machine,
+            "cpu_model": model,
+            "device_model": device_model,
+            "logical_cpu_count": os.cpu_count(),
+            "online_cpu_list": online_cpus,
+            "cpu_implementer": cpuinfo.get("cpu implementer"),
+            "cpu_part": cpuinfo.get("cpu part"),
+            "cpu_frequency": cpu_frequency,
+            "thermal_zones": thermal_zones,
+            "max_temperature_c": max(temperatures) if temperatures else None,
+            "telemetry_note": (
+                "Frequency and temperature fields are best-effort Linux sysfs readings; "
+                "drivers and permissions vary by device. Missing values mean unavailable, not zero."
+            ),
+        }
+
     def snapshot(self, process_limit: int = 10) -> dict[str, Any]:
         memory = self.memory()
         disk = shutil.disk_usage(self.disk_path)
@@ -112,4 +228,5 @@ class ProcfsCollector:
             "uptime_seconds": self.uptime_seconds(),
             "network": self.network(),
             "processes": self.processes(process_limit),
+            "hardware": self.hardware(),
         }

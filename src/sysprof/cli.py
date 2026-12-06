@@ -20,6 +20,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--cpu-alert", type=float, default=90.0, help="CPU alert threshold (percent)")
     parser.add_argument("--memory-alert", type=float, default=90.0, help="memory alert threshold (percent)")
     parser.add_argument("--disk-alert", type=float, default=90.0, help="disk alert threshold (percent)")
+    parser.add_argument("--temperature-alert", type=float, default=85.0, help="thermal alert threshold (Celsius)")
     parser.add_argument("--csv", help="append time-series metrics to this CSV file")
     parser.add_argument("--json", dest="json_path", help="write the latest snapshot to this JSON file")
     parser.add_argument("--json-stdout", action="store_true", help="print snapshot as JSON")
@@ -40,6 +41,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 write_json(snapshot, args.json_path)
             if args.csv:
                 append_csv(snapshot, args.csv)
+            hardware = snapshot.get("hardware", {})
+            architecture = hardware.get("cpu_architecture", "unknown")
+            model = hardware.get("cpu_model") or hardware.get("device_model") or "model unavailable"
+            print(f"Platform {architecture} | {model}")
             if args.json_stdout:
                 print(json.dumps(snapshot, indent=2, sort_keys=True))
             else:
@@ -48,7 +53,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 for process in snapshot["processes"]:
                     print(f"  PID {process['pid']:>6}  {process['name'][:20]:20}  RSS {process['vm_rss_kib']} KiB")
             for alert in evaluate_alerts(snapshot, cpu_threshold=args.cpu_alert,
-                                         memory_threshold=args.memory_alert, disk_threshold=args.disk_alert):
+                                         memory_threshold=args.memory_alert, disk_threshold=args.disk_alert,
+                                         temperature_threshold=args.temperature_alert):
                 print(f"ALERT: {alert.message}")
             index += 1
             if args.count == 0 or index < args.count:

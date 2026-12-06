@@ -1,4 +1,4 @@
-"""Threshold-based alert evaluation."""
+"""Threshold-based resource and thermal alert evaluation."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -12,9 +12,15 @@ class Alert:
     message: str
 
 
-def evaluate_alerts(snapshot: dict[str, Any], *, cpu_threshold: float = 90.0,
-                    memory_threshold: float = 90.0, disk_threshold: float = 90.0) -> list[Alert]:
-    """Return alerts for metrics at or above their configured percentage thresholds."""
+def evaluate_alerts(
+    snapshot: dict[str, Any],
+    *,
+    cpu_threshold: float = 90.0,
+    memory_threshold: float = 90.0,
+    disk_threshold: float = 90.0,
+    temperature_threshold: float = 85.0,
+) -> list[Alert]:
+    """Return alerts for resource utilization and maximum reported temperature."""
     alerts: list[Alert] = []
     checks = (
         ("cpu_percent", cpu_threshold, "CPU utilization"),
@@ -26,4 +32,15 @@ def evaluate_alerts(snapshot: dict[str, Any], *, cpu_threshold: float = 90.0,
         if isinstance(value, (int, float)) and value >= threshold:
             alerts.append(Alert(key, float(value), float(threshold),
                                 f"{label} is {value:.1f}% (threshold {threshold:.1f}%)"))
+
+    hardware = snapshot.get("hardware") or {}
+    temperature = hardware.get("max_temperature_c")
+    if isinstance(temperature, (int, float)) and temperature >= temperature_threshold:
+        alerts.append(Alert(
+            "max_temperature_c",
+            float(temperature),
+            float(temperature_threshold),
+            f"Maximum thermal-zone temperature is {temperature:.1f}°C "
+            f"(threshold {temperature_threshold:.1f}°C)",
+        ))
     return alerts
