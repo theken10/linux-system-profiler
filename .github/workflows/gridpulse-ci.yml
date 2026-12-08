@@ -1,0 +1,32 @@
+name: GridPulse CI
+
+on:
+  push:
+    paths:
+      - 'gridpulse/**'
+      - '.github/workflows/gridpulse-ci.yml'
+  pull_request:
+    paths:
+      - 'gridpulse/**'
+      - '.github/workflows/gridpulse-ci.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gridpulse
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: gridpulse/pyproject.toml
+      - name: Install project and test dependencies
+        run: python -m pip install -e '.[dev]'
+      - name: Lint
+        run: ruff check src tests
+      - name: Test
+        run: pytest

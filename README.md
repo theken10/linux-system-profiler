@@ -17,12 +17,6 @@ A lightweight Linux command-line tool that samples system resource metrics from 
 - One-shot or continuous CLI monitoring
 - CSV time-series export and JSON snapshot output
 
-## Requirements
-
-- Linux (procfs required)
-- Python 3.10+
-- Runtime uses only the Python standard library
-
 ## Quick start
 
 ```bash
@@ -46,6 +40,16 @@ PYTHONPATH=src python -m sysprof --interval 2 --count 10 --csv metrics.csv --jso
 
 See `python -m sysprof --help` for all CLI options.
 
+## GridPulse — Distributed Scientific Computing Observability
+
+This repository also contains **GridPulse**, a standalone research-computing infrastructure observability prototype in [`gridpulse/`](gridpulse/). It adds real host telemetry agents, a multi-node simulator, a FastAPI ingestion service, PostgreSQL/SQLite persistence, Isolation Forest + robust-baseline anomaly detection, alert management, a live dashboard, Prometheus metrics, Docker Compose and automated tests.
+
+- [GridPulse documentation and quick start](gridpulse/README.md)
+- [GridPulse source code](gridpulse/src/gridpulse/)
+- [GridPulse dashboard](gridpulse/dashboard/)
+
+GridPulse is CERN/WLCG-inspired but is an independent project, not an official CERN component or a deployment inside CERN. Simulator telemetry is synthetic; the host agent collects metrics from the machine where it runs.
+
 ## Development
 
 ```bash
@@ -56,16 +60,19 @@ python -m compileall -q src tests
 ## Project structure
 
 ```text
-src/sysprof/       # collectors, alert rules, exporters, CLI
- tests/            # unit tests
- docs/             # architecture and validation notes
- examples/         # sample output
- .github/workflows # CI
+src/sysprof/       # original Linux profiler collectors, alerts, exporters and CLI
+tests/             # original profiler unit tests
+docs/              # original profiler architecture and validation notes
+examples/          # original profiler sample output
+gridpulse/         # distributed observability platform (separate install/run guide)
+.github/workflows/ # CI workflows
 ```
 
 ## Limitations
 
-This tool is Linux-specific and depends on procfs. ARM telemetry is best-effort: cpufreq and thermal-zone paths depend on kernel drivers and permissions, so unavailable readings are returned as empty lists or null values. On ARM boards, the profiler reports architecture/model metadata when the kernel exposes it. Network counters are aggregate interface counters, not per-process traffic. CPU utilization is calculated between samples, so the first sample has no meaningful interval-based CPU percentage. Process details may change or disappear while sampling because the process table is live.
+The original profiler is Linux-specific and depends on procfs. ARM telemetry is best-effort: cpufreq and thermal-zone paths depend on kernel drivers and permissions, so unavailable readings are returned as empty lists or null values. Network counters are aggregate interface counters, not per-process traffic. CPU utilization is calculated between samples, so the first sample has no meaningful interval-based CPU percentage. Process details may change or disappear while sampling because the process table is live.
+
+GridPulse is a prototype: the Isolation Forest is an unsupervised anomaly detector, not a validated predictor of hardware failure. See [GridPulse design limitations](gridpulse/README.md#design-decisions-and-limitations).
 
 ## License
 
